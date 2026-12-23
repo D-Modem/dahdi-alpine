@@ -1,0 +1,16 @@
+INHERIT: .site/mkdocs-base.yml
+# The dahdi-alpine site, https://d-modem.github.io/dahdi-alpine/: docs/ and
+# the README with brand's shared theme and workflow (brand's docs/sites.md).
+# The site also serves the apk repository (scripts/site-packages.sh).
+site_name: D-Modem dahdi-alpine
+site_description: DAHDI packages for Alpine Linux
+site_url: https://d-modem.github.io/dahdi-alpine/
+repo_url: https://github.com/D-Modem/dahdi-alpine
+repo_name: D-Modem/dahdi-alpine
+docs_dir: .site/docs
+extra:
+  repo: dahdi-alpine
+nav:
+  - Home: index.md
+  - Install: install.md
+  - Technical details: details.md

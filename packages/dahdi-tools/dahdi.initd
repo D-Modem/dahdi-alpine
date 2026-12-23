@@ -1,0 +1,65 @@
+#!/sbin/openrc-run
+# Load the DAHDI kernel modules and configure the spans.
+#
+# The modules to load are in /etc/dahdi/modules (one name on each line).
+# The span and channel setup is in /etc/dahdi/system.conf.
+
+description="Load and configure DAHDI telephony interfaces"
+
+: "${DAHDI_MODULES_FILE:=/etc/dahdi/modules}"
+: "${DAHDI_SYSTEM_CONF:=/etc/dahdi/system.conf}"
+
+depend() {
+	need localmount
+	after udev mdev
+	before asterisk
+}
+
+# _dahdi_modules - write the module names in the modules file, in order.
+_dahdi_modules() {
+	[ -r "$DAHDI_MODULES_FILE" ] || return 0
+	sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$DAHDI_MODULES_FILE"
+}
+
+start() {
+	local mod
+
+	ebegin "Loading DAHDI modules"
+	modprobe dahdi || { eend 1 "Cannot load the dahdi module"; return 1; }
+	for mod in $(_dahdi_modules); do
+		modprobe "$mod" || ewarn "Cannot load $mod"
+	done
+	eend 0
+
+	# udev or mdev makes the device nodes. Wait for them.
+	local i=0
+	while [ ! -e /dev/dahdi/ctl ] && [ $i -lt 20 ]; do
+		sleep 0.5
+		i=$((i + 1))
+	done
+
+	if [ -s "$DAHDI_SYSTEM_CONF" ]; then
+		ebegin "Configuring DAHDI spans"
+		dahdi_cfg -c "$DAHDI_SYSTEM_CONF"
+		eend $? || return 1
+	fi
+
+	# Apply saved FXO tuning, if there is any.
+	if [ -r /etc/fxotune.conf ]; then
+		fxotune -s
+	fi
+	return 0
+}
+
+stop() {
+	local mod mods
+
+	ebegin "Unloading DAHDI modules"
+	# Unload in the reverse order of loading, then the core module.
+	mods=$(_dahdi_modules | sed '1!G;h;$!d')
+	for mod in $mods; do
+		modprobe -r "$mod" 2>/dev/null
+	done
+	modprobe -r dahdi
+	eend $?
+}
