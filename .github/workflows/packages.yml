@@ -40,7 +40,7 @@ concurrency:
 
 env:
   SITE_URL: https://d-modem.github.io/dahdi-alpine
-  ABUILD_KEY_NAME: d-modem-dahdi-alpine.rsa
+  ABUILD_KEY_NAME: d-modem-alpine
 
 jobs:
   plan:

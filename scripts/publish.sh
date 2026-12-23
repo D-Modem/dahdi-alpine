@@ -13,7 +13,7 @@
 #
 # Environment:
 #   APK_BUILD_PRIVATE_KEY  The private signing key (PEM text). Required.
-#   ABUILD_KEY_NAME        The key file name (default d-modem-dahdi-alpine.rsa).
+#   ABUILD_KEY_NAME        The key file name (default d-modem-alpine).
 #   KEEP_KERNELS           For how many kernel versions to keep each module
 #                          package (default 3). Users who have not yet
 #                          upgraded the kernel can still install modules.
@@ -24,7 +24,7 @@ set -eu
 WORK=/work
 KEEP_KERNELS=${KEEP_KERNELS:-3}
 KEEP_OTHER=${KEEP_OTHER:-2}
-keyname=${ABUILD_KEY_NAME:-d-modem-dahdi-alpine.rsa}
+keyname=${ABUILD_KEY_NAME:-d-modem-alpine}
 
 release=$(cut -d. -f1,2 /etc/alpine-release)
 case "$(cat /etc/alpine-release)" in
@@ -106,7 +106,7 @@ if [ -f "$WORK"/keys/"$keyname".pub ] \
 	echo "APK_BUILD_PRIVATE_KEY does not match keys/$keyname.pub" >&2
 	exit 1
 fi
-cp "$WORK"/out/keys/*.rsa.pub /etc/apk/keys/
+cp "$WORK"/out/keys/*.pub /etc/apk/keys/
 
 for new in "$WORK"/out/"$branch"/dahdi/*/; do
 	[ -d "$new" ] || continue

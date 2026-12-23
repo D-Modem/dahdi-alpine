@@ -53,7 +53,7 @@ built() {
 
 # setup_repo - trust the build key and add the local repository.
 setup_repo() {
-	cp "$WORK"/out/keys/*.rsa.pub /etc/apk/keys/
+	cp "$WORK"/out/keys/*.pub /etc/apk/keys/
 	echo "$REPO" >> /etc/apk/repositories
 	apk update --quiet
 }
