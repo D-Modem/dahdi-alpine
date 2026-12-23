@@ -162,7 +162,10 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           # akms (the VPMADT032 loader test) needs a privileged container
-          # and a /tmp that is not overlayfs.
+          # and a /tmp that is not overlayfs. Its sandbox (bwrap) makes a
+          # user namespace, which Ubuntu restricts with AppArmor.
+          f=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$f" ]; then echo 0 | sudo tee "$f"; fi
           # shellcheck disable=SC2086 # $KVM_DEVICE is empty or one option.
           docker run --rm --platform "$PLATFORM" -v "$PWD:/work" $KVM_DEVICE \
             --privileged --tmpfs /tmp:exec \
