@@ -1,0 +1,20 @@
+Do not download proprietary firmware loader objects during the build.
+
+The "firmware-loaders" target fetches binary objects from
+downloads.digium.com. Package builds must not use the network after the
+source step, and these objects cannot be shipped. Without them, the
+Kbuild files skip the VPMADT032 and HPEC loader modules.
+
+diff --git a/Makefile b/Makefile
+index 066408c..6b36f2a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -80,7 +80,7 @@ include/dahdi/version.h: FORCE
+ 	fi
+ 	@rm -f $@.tmp
+ 
+-prereq: include/dahdi/version.h firmware-loaders
++prereq: include/dahdi/version.h
+ 
+ stackcheck: $(CHECKSTACK) modules
+ 	objdump -d drivers/dahdi/*.ko drivers/dahdi/*/*.ko | $(CHECKSTACK)

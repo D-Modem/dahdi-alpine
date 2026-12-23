@@ -1,0 +1,100 @@
+# Contributor: D-Modem Authors
+# Maintainer: Neo-Desktop <321592+Neo-Desktop@users.noreply.github.com>
+#
+# scripts/build.sh sets these variables from scripts/upstream.py:
+#   DAHDI_TOOLS_VER     package version, for example 3.4.0_git20260303
+#   DAHDI_TOOLS_COMMIT  full upstream commit hash
+pkgname=dahdi-tools
+pkgver=${DAHDI_TOOLS_VER:?set DAHDI_TOOLS_VER}
+_commit=${DAHDI_TOOLS_COMMIT:?set DAHDI_TOOLS_COMMIT}
+pkgrel=0
+pkgdesc="Digium Asterisk Hardware Device Interface: user tools and libtonezone"
+url="https://github.com/asterisk/dahdi-tools"
+arch="x86_64 aarch64"
+license="GPL-2.0-only AND LGPL-2.1-only"
+depends="dahdi-linux perl"
+makedepends="
+	autoconf
+	automake
+	dahdi-linux-dev
+	libtool
+	libusb-dev
+	linux-headers
+	newt-dev
+	perl
+	"
+subpackages="
+	$pkgname-dev
+	$pkgname-doc
+	$pkgname-openrc
+	$pkgname-bash-completion:bashcomp:noarch
+	$pkgname-udev::noarch
+	libtonezone:_libtonezone
+	"
+source="$pkgname-$_commit.tar.gz::https://github.com/asterisk/dahdi-tools/archive/$_commit.tar.gz
+	musl-cdefs.patch
+	musl-no-execinfo.patch
+	dahdi.initd
+	"
+builddir="$srcdir/$pkgname-$_commit"
+
+prepare() {
+	default_prepare
+	echo "$pkgver" > .version
+	autoreconf -fi
+}
+
+build() {
+	./configure \
+		--build=$CBUILD \
+		--host=$CHOST \
+		--prefix=/usr \
+		--sysconfdir=/etc \
+		--mandir=/usr/share/man \
+		--localstatedir=/var \
+		--with-perllib="$(perl -V:vendorlib | cut -d"'" -f2)" \
+		--disable-static
+	make
+}
+
+check() {
+	# Upstream has no test suite. Run each C tool that can show help
+	# without a DAHDI device, to prove that it links and starts.
+	./dahdi_cfg -h 2>&1 | grep -q "Usage"
+	./dahdi_scan --help 2>&1 | grep -qi "dahdi" || ./dahdi_scan 2>&1 | grep -qi "dahdi"
+	./fxotune -h 2>&1 | grep -qi "usage"
+}
+
+package() {
+	make DESTDIR="$pkgdir" install
+
+	install -Dm755 "$srcdir"/dahdi.initd "$pkgdir"/etc/init.d/dahdi
+	# Empty files, so the init script has a place to read. The samples
+	# in /etc/dahdi/*.sample show the syntax.
+	install -Dm644 /dev/null "$pkgdir"/etc/dahdi/system.conf
+	install -Dm644 /dev/null "$pkgdir"/etc/dahdi/modules
+	install -Dm644 LICENSE LICENSE.LGPL -t "$pkgdir"/usr/share/licenses/$pkgname/
+
+	# abuild looks for bash completions in the standard place.
+	mkdir -p "$pkgdir"/usr/share/bash-completion/completions
+	mv "$pkgdir"/etc/bash_completion.d/dahdi \
+		"$pkgdir"/usr/share/bash-completion/completions/dahdi
+	rmdir "$pkgdir"/etc/bash_completion.d
+
+	# Alpine has no dracut.
+	rm -rf "$pkgdir"/usr/lib/dracut
+	find "$pkgdir" -name '*.la' -delete
+}
+
+_libtonezone() {
+	pkgdesc="DAHDI tone zone library"
+	depends=""
+	amove usr/lib/libtonezone.so.*
+}
+
+udev() {
+	pkgdesc="udev rules for $pkgname"
+	depends=""
+	install_if="$pkgname=$pkgver-r$pkgrel eudev"
+	amove etc/udev
+}

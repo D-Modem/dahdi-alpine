@@ -1,0 +1,274 @@
+# Build, test and publish the DAHDI packages (docs/details.md, "CI").
+#
+# - A pull request builds and tests the packages that it changes, on each
+#   supported Alpine branch and arch. It publishes nothing.
+# - A push to main builds and tests all packages on all targets, then
+#   publishes them.
+# - Each day, the plan compares the current inputs (the Alpine kernels and
+#   the upstream DAHDI commits) with the published state. It builds and
+#   publishes only the targets whose inputs changed.
+# - "Run workflow" can build every target, or another upstream ref.
+name: Packages
+
+on:
+  pull_request:
+    paths: ['packages/**', 'scripts/**', '.github/workflows/packages.yml']
+  push:
+    branches: [main]
+    paths: ['packages/**', 'scripts/**', '.github/workflows/packages.yml']
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Build every target, also those that did not change
+        type: boolean
+        default: false
+      dahdi_linux_ref:
+        description: dahdi-linux branch, tag or commit
+        default: master
+      dahdi_tools_ref:
+        description: dahdi-tools branch, tag or commit
+        default: master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITE_URL: https://d-modem.github.io/dahdi-alpine
+  ABUILD_KEY_NAME: d-modem-dahdi-alpine.rsa
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+      packages: ${{ steps.plan.outputs.packages }}
+      upstream_env: ${{ steps.plan.outputs.upstream_env }}
+      summary: ${{ steps.plan.outputs.summary }}
+      publish: ${{ steps.publish.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: List the changed files of the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git diff --name-only "$BASE"...HEAD > changed-files.txt
+      - id: plan
+        name: Plan the build
+        env:
+          EVENT: ${{ github.event_name }}
+          ALL: ${{ inputs.all }}
+          DAHDI_LINUX_REF: ${{ inputs.dahdi_linux_ref }}
+          DAHDI_TOOLS_REF: ${{ inputs.dahdi_tools_ref }}
+        run: |
+          set -- --state-out state.json
+          case "$EVENT" in
+          pull_request) set -- "$@" --all --changed-files changed-files.txt ;;
+          push) set -- "$@" --all ;;
+          *) [ "$ALL" = true ] && set -- "$@" --all
+             set -- "$@" --state "$SITE_URL/state.json" ;;
+          esac
+          python3 scripts/dahdi_ci.py plan "$@"
+      - id: publish
+        name: Decide whether to publish
+        env:
+          EVENT: ${{ github.event_name }}
+          COUNT: ${{ steps.plan.outputs.count }}
+          HAS_KEY: ${{ secrets.APK_BUILD_PRIVATE_KEY != '' }}
+          SUMMARY: ${{ steps.plan.outputs.summary }}
+        run: |
+          publish=false
+          if [ "$EVENT" != pull_request ] && [ "$COUNT" != 0 ] && [ "$HAS_KEY" = true ]; then
+            publish=true
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Plan"
+            echo
+            echo "Targets to build: $COUNT. Publish: $publish."
+            echo
+            echo "$SUMMARY"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: state
+          path: state.json
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.branch }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write the upstream versions
+        env:
+          UPSTREAM_ENV: ${{ needs.plan.outputs.upstream_env }}
+        run: printf '%s\n' "$UPSTREAM_ENV" > upstream.env
+      # The apk cache holds the downloaded Alpine packages. It changes
+      # each week, so that it does not grow without limit.
+      - name: Get the week number
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/apk-cache
+            ${{ runner.temp }}/distfiles
+          key: apk-${{ matrix.branch }}-${{ matrix.arch }}-${{ steps.week.outputs.week }}-${{ hashFiles('upstream.env') }}
+          restore-keys: |
+            apk-${{ matrix.branch }}-${{ matrix.arch }}-${{ steps.week.outputs.week }}-
+            apk-${{ matrix.branch }}-${{ matrix.arch }}-
+      - name: Let containers use KVM
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            echo "KVM_DEVICE=--device=/dev/kvm" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        env:
+          IMAGE: ${{ matrix.image }}
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+          # Pull requests sign with a temporary key (see build.sh).
+          APK_BUILD_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_BUILD_PRIVATE_KEY || '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP"/apk-cache "$RUNNER_TEMP"/distfiles
+          # shellcheck disable=SC2086 # $PACKAGES is a list of names.
+          docker run --rm -v "$PWD:/work" --env-file upstream.env \
+            -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
+            -v "$RUNNER_TEMP/apk-cache:/etc/apk/cache" \
+            -v "$RUNNER_TEMP/distfiles:/var/cache/distfiles" \
+            "$IMAGE" /work/scripts/build.sh $PACKAGES
+      - name: Test
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          # shellcheck disable=SC2086 # $KVM_DEVICE is empty or one option.
+          docker run --rm -v "$PWD:/work" $KVM_DEVICE \
+            -v "$RUNNER_TEMP/apk-cache:/etc/apk/cache" \
+            "$IMAGE" /work/scripts/test.sh
+      - name: Let the runner read the cache
+        if: always()
+        run: sudo chown -R "$(id -u)" "$RUNNER_TEMP"/apk-cache "$RUNNER_TEMP"/distfiles out || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.branch }}-${{ matrix.arch }}
+          path: out/
+          retention-days: 14
+
+  publish:
+    needs: [plan, build]
+    # Publish the targets that built, also when others failed.
+    if: always() && needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    outputs:
+      published: ${{ steps.state.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: out
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: state
+          path: plan
+      - name: Get the published repository
+        run: |
+          if git fetch --depth=1 origin gh-pages; then
+            git worktree add --detach site FETCH_HEAD
+          else
+            mkdir site
+          fi
+      - id: state
+        name: Write the new state
+        run: |
+          if python3 scripts/dahdi_ci.py merge-state --old site/state.json \
+              --new plan/state.json --out out --write state.json; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Add the packages and sign the indexes
+        if: steps.state.outputs.published == 'true'
+        env:
+          APK_BUILD_PRIVATE_KEY: ${{ secrets.APK_BUILD_PRIVATE_KEY }}
+        run: |
+          for dir in out/*/dahdi; do
+            branch=$(basename "$(dirname "$dir")")
+            case "$branch" in
+            edge) image=alpine:edge ;;
+            *) image=alpine:${branch#v} ;;
+            esac
+            docker run --rm -v "$PWD:/work" -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
+              "$image" /work/scripts/publish.sh
+          done
+          sudo chown -R "$(id -u)" site
+          mkdir -p site/keys
+          cp out/keys/"$ABUILD_KEY_NAME".pub site/keys/
+          cp state.json site/state.json
+      - name: Store the repository in the gh-pages branch
+        if: steps.state.outputs.published == 'true'
+        run: |
+          # One commit with no history: old packages do not stay in git.
+          cd site
+          git checkout --orphan gh-pages-new
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Packages from run ${{ github.run_id }}"
+          git push --force origin HEAD:gh-pages
+      - name: Make a GitHub release
+        if: steps.state.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ needs.plan.outputs.summary }}
+        run: |
+          tag="packages-$(date -u +%Y%m%d)-${{ github.run_number }}"
+          mkdir assets
+          for dir in out/*/dahdi/*/; do
+            arch=$(basename "$dir")
+            branch=$(basename "$(dirname "$(dirname "$dir")")")
+            tar -czf "assets/dahdi-alpine-$branch-$arch.tar.gz" -C "$dir" .
+          done
+          cp out/keys/"$ABUILD_KEY_NAME".pub state.json assets/
+          {
+            echo "Packages for these targets:"
+            echo
+            echo "$SUMMARY"
+            echo
+            echo "To install, refer to $SITE_URL/install/."
+          } > notes.md
+          gh release create "$tag" assets/* --title "$tag" --notes-file notes.md
+
+  site:
+    needs: publish
+    if: always() && needs.publish.outputs.published == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

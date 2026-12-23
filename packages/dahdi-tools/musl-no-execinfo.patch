@@ -1,0 +1,36 @@
+diff --git a/xpp/xtalk/debug.c b/xpp/xtalk/debug.c
+index 88eace4..f03262b 100644
+--- a/xpp/xtalk/debug.c
++++ b/xpp/xtalk/debug.c
+@@ -26,7 +26,12 @@
+ #include <stdlib.h>
+ #include <stdarg.h>
+ #include <syslog.h>
++#if defined(__has_include)
++#if __has_include(<execinfo.h>)
+ #include <execinfo.h>
++#define HAVE_EXECINFO_H 1
++#endif
++#endif
+ #include <xtalk/debug.h>
+ #include <autoconfig.h>
+ 
+@@ -66,9 +71,18 @@ void print_backtrace(FILE *fp)
+ 	char	**strings;
+ 	size_t	i;
+ 
++#ifdef HAVE_EXECINFO_H
+ 	size = backtrace(array, 10);
+ 	strings = backtrace_symbols(array, size);
+ 	for (i = 0; i < size; i++)
+ 		fprintf(fp, "%s\n", strings[i]);
+ 	free(strings);
++#else
++	/* musl libc has no backtrace(). Tell the user, then continue. */
++	(void)array;
++	(void)size;
++	(void)strings;
++	(void)i;
++	fprintf(fp, "No backtrace: the C library does not supply backtrace().\n");
++#endif
+ }

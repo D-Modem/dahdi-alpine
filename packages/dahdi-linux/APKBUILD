@@ -1,0 +1,39 @@
+# Contributor: D-Modem Authors
+# Maintainer: Neo-Desktop <321592+Neo-Desktop@users.noreply.github.com>
+#
+# Headers and Astribank firmware from dahdi-linux. The kernel modules
+# are in the dahdi-linux-<flavor> packages (see ../dahdi-linux-kmod).
+#
+# scripts/build.sh sets these variables from scripts/upstream.py:
+#   DAHDI_LINUX_VER     package version, for example 3.4.0_git20260304
+#   DAHDI_LINUX_COMMIT  full upstream commit hash
+pkgname=dahdi-linux
+pkgver=${DAHDI_LINUX_VER:?set DAHDI_LINUX_VER}
+_commit=${DAHDI_LINUX_COMMIT:?set DAHDI_LINUX_COMMIT}
+pkgrel=0
+pkgdesc="Digium Asterisk Hardware Device Interface: headers and Astribank firmware"
+url="https://github.com/asterisk/dahdi-linux"
+arch="noarch"
+license="GPL-2.0-only AND LGPL-2.1-only"
+depends="perl"
+options="!check" # Only headers and data files. The modules are tested in dahdi-linux-kmod.
+subpackages="$pkgname-dev"
+source="$pkgname-$_commit.tar.gz::https://github.com/asterisk/dahdi-linux/archive/$_commit.tar.gz"
+builddir="$srcdir/$pkgname-$_commit"
+
+package() {
+	make install-include DESTDIR="$pkgdir"
+
+	# Astribank (xpp) firmware and card setup scripts, used by dahdi-tools.
+	make -C drivers/dahdi/xpp/firmwares install DESTDIR="$pkgdir"
+
+	install -Dm644 LICENSE LICENSE.LGPL \
+		drivers/dahdi/xpp/firmwares/LICENSE.firmware \
+		-t "$pkgdir"/usr/share/licenses/$pkgname/
+}
+
+dev() {
+	default_dev
+	# The headers do not need the firmware or perl.
+	depends=""
+}

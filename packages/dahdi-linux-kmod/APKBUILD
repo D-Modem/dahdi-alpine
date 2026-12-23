@@ -1,0 +1,101 @@
+# Contributor: D-Modem Authors
+# Maintainer: Neo-Desktop <321592+Neo-Desktop@users.noreply.github.com>
+#
+# DAHDI kernel modules for one Alpine kernel flavor. One template makes
+# all flavors: scripts/build.sh copies it to dahdi-linux-<flavor>/.
+#
+# scripts/build.sh sets these variables:
+#   DAHDI_KFLAVOR       kernel flavor: lts or virt
+#   DAHDI_KVER          kernel package version, for example 6.18.70
+#   DAHDI_KREL          kernel package release, for example 0
+#   DAHDI_LINUX_SNAP    upstream snapshot date, for example 20260304
+#   DAHDI_LINUX_VER     dahdi-linux version, for example 3.4.0_git20260304
+#   DAHDI_LINUX_COMMIT  full upstream commit hash
+#
+# The package version follows the kernel, so "apk upgrade" replaces the
+# modules together with the kernel. The _git part changes when upstream
+# DAHDI changes.
+_flavor=${DAHDI_KFLAVOR:?set DAHDI_KFLAVOR}
+_kpkg=linux-$_flavor
+_kver=${DAHDI_KVER:?set DAHDI_KVER}
+_krel=${DAHDI_KREL:?set DAHDI_KREL}
+_snap=${DAHDI_LINUX_SNAP:?set DAHDI_LINUX_SNAP}
+_dahdiver=${DAHDI_LINUX_VER:?set DAHDI_LINUX_VER}
+_commit=${DAHDI_LINUX_COMMIT:?set DAHDI_LINUX_COMMIT}
+
+# Increase this when the packaging changes and the inputs do not.
+_mypkgrel=0
+
+_kpkgver="$_kver-r$_krel"
+_kabi="$_kver-$_krel-$_flavor"
+
+pkgname=dahdi-linux-$_flavor
+pkgver=${_kver}_git$_snap
+pkgrel=$((_krel + _mypkgrel))
+pkgdesc="DAHDI $_dahdiver kernel modules for $_kpkg $_kpkgver"
+url="https://github.com/asterisk/dahdi-linux"
+arch="x86_64 aarch64"
+license="GPL-2.0-only"
+depends="$_kpkg=$_kpkgver"
+makedepends="$_kpkg-dev=$_kpkgver pahole"
+install_if="$_kpkg=$_kpkgver dahdi-tools"
+triggers="$pkgname.trigger=/lib/modules/*/extra/dahdi:/usr/lib/modules/*/extra/dahdi"
+source="dahdi-linux-$_commit.tar.gz::https://github.com/asterisk/dahdi-linux/archive/$_commit.tar.gz
+	no-firmware-download.patch
+	sigaltstack-shim.c
+	"
+builddir="$srcdir/dahdi-linux-$_commit"
+
+prepare() {
+	default_prepare
+	echo "$_dahdiver" > .version
+}
+
+build() {
+	unset LDFLAGS
+
+	# objtool fails on CPUs with a large signal frame (see the shim).
+	# Run it through a wrapper that preloads the fix.
+	$CC -shared -fPIC -O2 -o "$srcdir"/sigaltstack-shim.so "$srcdir"/sigaltstack-shim.c
+	cat > "$srcdir"/objtool <<-EOT
+		#!/bin/sh
+		LD_PRELOAD="$srcdir/sigaltstack-shim.so" exec /lib/modules/$_kabi/build/tools/objtool/objtool "\$@"
+	EOT
+	chmod +x "$srcdir"/objtool
+
+	make modules \
+		KVERS="$_kabi" \
+		KSRC=/lib/modules/$_kabi/build \
+		DAHDIVERSION="$_dahdiver" \
+		objtool="$srcdir"/objtool
+}
+
+check() {
+	# Each module must carry the exact version magic of the kernel.
+	local ko vm count=0
+	for ko in $(find drivers/dahdi -name '*.ko'); do
+		vm=$(modinfo -F vermagic "$ko" | cut -d' ' -f1)
+		if [ "$vm" != "$_kabi" ]; then
+			error "$ko: vermagic $vm is not $_kabi"
+			return 1
+		fi
+		count=$((count + 1))
+	done
+	msg "$count modules match $_kabi"
+	[ "$count" -gt 0 ]
+}
+
+package() {
+	# Put the modules next to the kernel's own modules. Older releases
+	# use /lib/modules and newer ones can use /usr/lib/modules.
+	local base=lib/modules
+	[ -d /$base/$_kabi/kernel ] || base=usr/lib/modules
+	local moddir="$pkgdir"/$base/$_kabi/extra/dahdi
+	local ko
+	for ko in $(find drivers/dahdi -name '*.ko'); do
+		install -Dm644 "$ko" "$moddir/${ko#drivers/dahdi/}"
+	done
+	# The kernel's own modules are stripped and gzip-compressed.
+	find "$moddir" -name '*.ko' -exec strip --strip-debug {} +
+	find "$moddir" -name '*.ko' -exec gzip -9 {} +
+}

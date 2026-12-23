@@ -1,0 +1,8 @@
+# Build output (scripts/build.sh) and the site build (brand's tools/site.sh)
+/out/
+/site/
+/.site/
+/upstream.env
+/state.json
+/changed-files.txt
+__pycache__/
