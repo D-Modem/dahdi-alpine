@@ -245,7 +245,7 @@ jobs:
           done
           sudo chown -R "$(id -u)" site
           mkdir -p site/keys
-          cp out/keys/"$ABUILD_KEY_NAME".pub site/keys/
+          cp keys/"$ABUILD_KEY_NAME".pub site/keys/
           cp state.json site/state.json
       - name: Store the repository in the gh-pages branch
         if: steps.state.outputs.published == 'true'
@@ -271,7 +271,7 @@ jobs:
             branch=$(basename "$(dirname "$(dirname "$dir")")")
             tar -czf "assets/dahdi-alpine-$branch-$arch.tar.gz" -C "$dir" .
           done
-          cp out/keys/"$ABUILD_KEY_NAME".pub state.json assets/
+          cp keys/"$ABUILD_KEY_NAME".pub state.json assets/
           {
             echo "Packages for these targets:"
             echo
