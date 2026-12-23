@@ -99,6 +99,13 @@ chmod 600 /root/.abuild/"$keyname"
 # "apk index" checks the package signatures. Trust the signing key, and
 # the keys that build.sh used (the same key in CI).
 openssl rsa -in /root/.abuild/"$keyname" -pubout -out /etc/apk/keys/"$keyname".pub 2>/dev/null
+# The secret must be the private half of the public key in the
+# repository (keys/), which users install.
+if [ -f "$WORK"/keys/"$keyname".pub ] \
+	&& ! cmp -s /etc/apk/keys/"$keyname".pub "$WORK"/keys/"$keyname".pub; then
+	echo "APK_BUILD_PRIVATE_KEY does not match keys/$keyname.pub" >&2
+	exit 1
+fi
 cp "$WORK"/out/keys/*.rsa.pub /etc/apk/keys/
 
 for new in "$WORK"/out/"$branch"/dahdi/*/; do

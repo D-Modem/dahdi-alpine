@@ -10,6 +10,7 @@ packages. For the user procedure, refer to [Install](install.md).
 | `packages/dahdi-linux/` | APKBUILD for `dahdi-linux` (Astribank firmware) and `dahdi-linux-dev` (headers) |
 | `packages/dahdi-linux-kmod/` | APKBUILD template for the kernel module packages, one for each kernel flavor |
 | `packages/dahdi-tools/` | APKBUILD, patches and OpenRC script for `dahdi-tools` |
+| `keys/` | The public key that signs the packages (refer to "Signing key") |
 | `scripts/dahdi_ci.py` | Finds the upstream versions, the Alpine releases and kernels, and the targets to build |
 | `scripts/build.sh` | Builds the packages in an Alpine container |
 | `scripts/test.sh` | Tests the packages in a clean Alpine container and in a QEMU virtual machine |
@@ -279,14 +280,19 @@ has the name `d-modem-dahdi-alpine.rsa.pub` (the `ABUILD_KEY_NAME`
 variable of the workflow). `apk` finds the key by this name in
 `/etc/apk/keys`.
 
+The public key is in the repository at `keys/d-modem-dahdi-alpine.rsa.pub`.
+The site and the releases publish this file. `publish.sh` stops if the
+secret is not the private half of this key.
+
 To make a new key:
 
 ```sh
 openssl genrsa -out d-modem-dahdi-alpine.rsa 4096
 gh secret set APK_BUILD_PRIVATE_KEY -R D-Modem/dahdi-alpine < d-modem-dahdi-alpine.rsa
+openssl pkey -in d-modem-dahdi-alpine.rsa -pubout -out keys/d-modem-dahdi-alpine.rsa.pub
 ```
 
-Keep the private key in a safe place. If you change the key, run the
+Commit the new public key. Keep the private key in a safe place. If you change the key, run the
 workflow with `all` set, and tell users to get the new public key.
 
 If the secret is not set, the workflow builds and tests, but it does
