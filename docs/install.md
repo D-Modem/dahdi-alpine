@@ -24,8 +24,8 @@ The last part of the result is the flavor, for example `6.18.70-0-lts`.
 1. Get the public key that signs the packages:
 
     ```sh
-    wget -O /etc/apk/keys/d-modem-dahdi-alpine.rsa.pub \
-      https://d-modem.github.io/dahdi-alpine/keys/d-modem-dahdi-alpine.rsa.pub
+    wget -O /etc/apk/keys/d-modem-alpine.pub \
+      https://d-modem.github.io/dahdi-alpine/keys/d-modem-alpine.pub
     ```
 
 2. Add the repository for your Alpine release:
@@ -141,7 +141,7 @@ apk del dahdi-tools dahdi-tools-openrc dahdi-linux-lts dahdi-linux-virt dahdi-li
 ```
 
 Then remove the repository line from `/etc/apk/repositories` and the
-key `/etc/apk/keys/d-modem-dahdi-alpine.rsa.pub`.
+key `/etc/apk/keys/d-modem-alpine.pub`.
 
 ## Card firmware
 

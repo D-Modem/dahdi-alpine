@@ -14,7 +14,7 @@
 #       The upstream versions. Get them with "scripts/dahdi_ci.py upstream".
 #   APK_BUILD_PRIVATE_KEY  The private signing key (PEM text). If it is not set,
 #                   the script makes a temporary key.
-#   ABUILD_KEY_NAME The key file name, default d-modem-dahdi-alpine.rsa.
+#   ABUILD_KEY_NAME The key file name, default d-modem-alpine.
 set -eu
 
 # A 32-bit x86 container on an x86_64 host reports the host machine type.
@@ -53,7 +53,7 @@ setup_tools() {
 
 	mkdir -p /root/.abuild
 	if [ -n "${APK_BUILD_PRIVATE_KEY:-}" ]; then
-		keyname=${ABUILD_KEY_NAME:-d-modem-dahdi-alpine.rsa}
+		keyname=${ABUILD_KEY_NAME:-d-modem-alpine}
 		printf '%s\n' "$APK_BUILD_PRIVATE_KEY" > /root/.abuild/"$keyname"
 		chmod 600 /root/.abuild/"$keyname"
 		openssl rsa -in /root/.abuild/"$keyname" -pubout \

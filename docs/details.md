@@ -267,7 +267,7 @@ the apk repository together:
 ```
 https://d-modem.github.io/dahdi-alpine/
 ├── index.html, install/, details/    the pages
-├── keys/d-modem-dahdi-alpine.rsa.pub the public key
+├── keys/d-modem-alpine.pub the public key
 ├── state.json                        the published state
 └── <branch>/dahdi/<arch>/            an apk repository
     ├── APKINDEX.tar.gz
@@ -278,20 +278,20 @@ https://d-modem.github.io/dahdi-alpine/
 
 The packages and the indexes are signed with an RSA key. The private
 key is the repository secret `APK_BUILD_PRIVATE_KEY`. The public key
-has the name `d-modem-dahdi-alpine.rsa.pub` (the `ABUILD_KEY_NAME`
+has the name `d-modem-alpine.pub` (the `ABUILD_KEY_NAME`
 variable of the workflow). `apk` finds the key by this name in
 `/etc/apk/keys`.
 
-The public key is in the repository at `keys/d-modem-dahdi-alpine.rsa.pub`.
+The public key is in the repository at `keys/d-modem-alpine.pub`.
 The site and the releases publish this file. `publish.sh` stops if the
 secret is not the private half of this key.
 
 To make a new key:
 
 ```sh
-openssl genrsa -out d-modem-dahdi-alpine.rsa 4096
-gh secret set APK_BUILD_PRIVATE_KEY -R D-Modem/dahdi-alpine < d-modem-dahdi-alpine.rsa
-openssl pkey -in d-modem-dahdi-alpine.rsa -pubout -out keys/d-modem-dahdi-alpine.rsa.pub
+openssl genrsa -out d-modem-alpine 4096
+gh secret set APK_BUILD_PRIVATE_KEY -R D-Modem/dahdi-alpine < d-modem-alpine
+openssl pkey -in d-modem-alpine -pubout -out keys/d-modem-alpine.pub
 ```
 
 Commit the new public key. Keep the private key in a safe place. If you change the key, run the

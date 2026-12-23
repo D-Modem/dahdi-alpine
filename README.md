@@ -28,8 +28,8 @@ an apk repository that you add to your system.
 On Alpine, as root:
 
 ```sh
-wget -O /etc/apk/keys/d-modem-dahdi-alpine.rsa.pub \
-  https://d-modem.github.io/dahdi-alpine/keys/d-modem-dahdi-alpine.rsa.pub
+wget -O /etc/apk/keys/d-modem-alpine.pub \
+  https://d-modem.github.io/dahdi-alpine/keys/d-modem-alpine.pub
 . /etc/os-release
 case "$VERSION_ID" in *_alpha*) branch=edge ;; *) branch=v${VERSION_ID%.*} ;; esac
 echo "https://d-modem.github.io/dahdi-alpine/$branch/dahdi" >> /etc/apk/repositories
