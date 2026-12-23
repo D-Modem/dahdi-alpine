@@ -13,8 +13,11 @@ an apk repository that you add to your system.
 - Kernel modules for the `linux-lts` and `linux-virt` kernels.
 - The DAHDI tools: `dahdi_cfg`, `dahdi_scan`, `dahdi_test`, `fxotune`,
   `lsdahdi`, the Astribank tools and `libtonezone`.
+- Card firmware and hardware echo cancellation: `dahdi-fw-get` downloads
+  the Digium firmware, and builds the VPMADT032 echo canceller module on
+  your system.
 - All Alpine releases that are not at end of life, and edge.
-- x86_64 and aarch64.
+- x86_64, x86 (32-bit) and aarch64.
 - New packages each day that Alpine releases a new kernel or DAHDI
   has a new upstream change.
 - Each build is tested: a virtual machine loads the modules and starts

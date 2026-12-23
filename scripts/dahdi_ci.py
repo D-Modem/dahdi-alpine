@@ -41,22 +41,27 @@ MIRROR = os.environ.get("ALPINE_MIRROR", "https://dl-cdn.alpinelinux.org/alpine"
 RELEASES_URL = "https://alpinelinux.org/releases.json"
 
 # The architectures and kernel flavors that this repository builds.
-ARCHES = ("x86_64", "aarch64")
+ARCHES = ("x86_64", "x86", "aarch64")
 FLAVORS = ("lts", "virt")
 
-# The GitHub Actions runner label for each architecture.
-RUNNERS = {"x86_64": "ubuntu-24.04", "aarch64": "ubuntu-24.04-arm"}
+# The GitHub Actions runner and the Docker platform for each architecture.
+# x86 (32-bit) runs natively on the x86_64 runner.
+RUNNERS = {"x86_64": "ubuntu-24.04", "x86": "ubuntu-24.04", "aarch64": "ubuntu-24.04-arm"}
+PLATFORMS = {"x86_64": "linux/amd64", "x86": "linux/386", "aarch64": "linux/arm64"}
 
 # The files that change the packages. A change to one of them rebuilds all.
 PACKAGING_PATHS = ("packages", "scripts")
 
 # The packages to build when a package directory changes. A pull request
 # that changes only these directories builds only these packages. The
-# module packages also need dahdi-tools, for the boot test.
+# module packages also need dahdi-tools, for the boot test. The boot test
+# also builds the VPMADT032 loader from dahdi-linux files, so a change to
+# dahdi-linux builds the modules too.
+_KMODS = ["dahdi-tools"] + [f"dahdi-linux-{f}" for f in FLAVORS]
 PACKAGE_DIRS = {
-    "packages/dahdi-linux/": ["dahdi-linux"],
+    "packages/dahdi-linux/": ["dahdi-linux"] + _KMODS,
     "packages/dahdi-tools/": ["dahdi-tools"],
-    "packages/dahdi-linux-kmod/": ["dahdi-tools"] + [f"dahdi-linux-{f}" for f in FLAVORS],
+    "packages/dahdi-linux-kmod/": _KMODS,
 }
 
 
@@ -253,7 +258,8 @@ class Target:
     def matrix_entry(self) -> dict[str, str]:
         """The GitHub Actions matrix entry for this target."""
         return {"branch": self.branch, "arch": self.arch,
-                "runner": RUNNERS[self.arch], "image": docker_image(self.branch)}
+                "runner": RUNNERS[self.arch], "platform": PLATFORMS[self.arch],
+                "image": docker_image(self.branch)}
 
 
 def current_state(sources: list[UpstreamSource]) -> tuple[dict, list[Target]]:

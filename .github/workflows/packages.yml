@@ -144,13 +144,14 @@ jobs:
       - name: Build
         env:
           IMAGE: ${{ matrix.image }}
+          PLATFORM: ${{ matrix.platform }}
           PACKAGES: ${{ needs.plan.outputs.packages }}
           # Pull requests sign with a temporary key (see build.sh).
           APK_BUILD_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_BUILD_PRIVATE_KEY || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP"/apk-cache "$RUNNER_TEMP"/distfiles
           # shellcheck disable=SC2086 # $PACKAGES is a list of names.
-          docker run --rm -v "$PWD:/work" --env-file upstream.env \
+          docker run --rm --platform "$PLATFORM" -v "$PWD:/work" --env-file upstream.env \
             -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
             -v "$RUNNER_TEMP/apk-cache:/etc/apk/cache" \
             -v "$RUNNER_TEMP/distfiles:/var/cache/distfiles" \
@@ -158,9 +159,13 @@ jobs:
       - name: Test
         env:
           IMAGE: ${{ matrix.image }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
+          # akms (the VPMADT032 loader test) needs a privileged container
+          # and a /tmp that is not overlayfs.
           # shellcheck disable=SC2086 # $KVM_DEVICE is empty or one option.
-          docker run --rm -v "$PWD:/work" $KVM_DEVICE \
+          docker run --rm --platform "$PLATFORM" -v "$PWD:/work" $KVM_DEVICE \
+            --privileged --tmpfs /tmp:exec \
             -v "$RUNNER_TEMP/apk-cache:/etc/apk/cache" \
             "$IMAGE" /work/scripts/test.sh
       - name: Let the runner read the cache

@@ -10,6 +10,13 @@
 # The repository must be at /work and build.sh must have run first.
 set -eu
 
+# A 32-bit x86 container on an x86_64 host reports the host machine type.
+# Run again with a 32-bit personality, so that uname and the tools agree
+# with the packages.
+if [ "$(apk --print-arch)" = x86 ] && [ "$(uname -m)" = x86_64 ]; then
+	exec linux32 "$0" "$@"
+fi
+
 WORK=/work
 MODE=${1:-all}
 
@@ -45,6 +52,14 @@ setup_repo() {
 	apk update --quiet
 }
 
+# vpmadt032_kabi - print the linux-virt module directory name, if this
+# run must test the VPMADT032 loader. Digium supplies it for x86 only.
+vpmadt032_kabi() {
+	case "$arch" in x86_64 | x86) ;; *) return 0 ;; esac
+	built dahdi-linux-vpmadt032-src && built dahdi-linux-virt || return 0
+	apk info -L dahdi-linux-virt 2>/dev/null | sed -n 's|^usr/share/dahdi/symvers/||p'
+}
+
 # test_install - install the built packages and check them.
 # A pull request can build only some packages. Test only those.
 test_install() {
@@ -78,6 +93,15 @@ test_install() {
 	if built dahdi-linux-dev; then
 		test -f /usr/include/dahdi/user.h || fail "dahdi/user.h is missing"
 	fi
+	if built dahdi-linux; then
+		# Get each firmware from Digium: this also checks the SHA-256 sums
+		# in firmware.list. GNU wget, because busybox wget cannot use some
+		# proxies.
+		log "Checking dahdi-fw-get"
+		apk add --quiet dahdi-linux wget
+		dahdi-fw-get -d /tmp/fw || fail "dahdi-fw-get failed"
+		ls /tmp/fw/dahdi-fw-*.bin
+	fi
 	if built dahdi-tools; then
 		log "Checking the tools"
 		dahdi_cfg -h 2>&1 | grep -q Usage || fail "dahdi_cfg does not start"
@@ -101,6 +125,12 @@ make_initramfs() {
 	apk add --quiet --root "$root" --initdb --no-scripts linux-firmware-none busybox kmod perl \
 		dahdi-tools dahdi-linux-virt linux-virt
 	chroot "$root" /bin/busybox --install -s
+	# The VPMADT032 loader that akms built (see test_boot).
+	kabi=$(vpmadt032_kabi)
+	if [ -n "$kabi" ]; then
+		mkdir -p "$root"/lib/modules/"$kabi"/kernel/extra
+		cp -R /lib/modules/"$kabi"/kernel/extra/akms "$root"/lib/modules/"$kabi"/kernel/extra/
+	fi
 	for kabi in "$root"/lib/modules/*; do
 		depmod -a -b "$root" "${kabi##*/}"
 	done
@@ -132,6 +162,9 @@ make_initramfs() {
 		}
 		step modprobe dahdi
 		step modprobe dahdi_dynamic_loc
+		if modinfo dahdi_vpmadt032_loader >/dev/null 2>&1; then
+			step modprobe dahdi_vpmadt032_loader
+		fi
 		step test -c /dev/dahdi/ctl
 		step dahdi_cfg -vv
 		step dahdi_scan
@@ -161,12 +194,29 @@ test_boot() {
 	fi
 	log "Making the VM image"
 	apk add --quiet cpio gzip
+	if built dahdi-linux-vpmadt032-src && built dahdi-linux-virt; then
+		case "$arch" in
+		x86_64 | x86)
+			# Build the VPMADT032 loader with akms, as a user does. akms
+			# needs a privileged container and an exec /tmp that is not
+			# overlayfs.
+			log "Building the VPMADT032 loader with akms"
+			apk add --quiet linux-virt dahdi-linux-virt dahdi-linux-vpmadt032-src wget
+			dahdi-fw-get vpmadt032 || fail "dahdi-fw-get vpmadt032 failed"
+			;;
+		esac
+	fi
 	make_initramfs /tmp/initramfs.gz
 
 	case "$arch" in
 	x86_64)
 		apk add --quiet qemu-system-x86_64
 		qemu="qemu-system-x86_64 -M q35"
+		console=ttyS0
+		;;
+	x86)
+		apk add --quiet qemu-system-i386
+		qemu="qemu-system-i386 -M q35"
 		console=ttyS0
 		;;
 	aarch64)

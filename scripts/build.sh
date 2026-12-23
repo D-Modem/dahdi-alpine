@@ -17,6 +17,13 @@
 #   ABUILD_KEY_NAME The key file name, default d-modem-dahdi-alpine.rsa.
 set -eu
 
+# A 32-bit x86 container on an x86_64 host reports the host machine type.
+# Run again with a 32-bit personality, so that uname and the tools agree
+# with the packages.
+if [ "$(apk --print-arch)" = x86 ] && [ "$(uname -m)" = x86_64 ]; then
+	exec linux32 "$0" "$@"
+fi
+
 WORK=/work
 FLAVORS="lts virt"
 ALL="dahdi-linux dahdi-tools $(for f in $FLAVORS; do printf 'dahdi-linux-%s ' "$f"; done)"
@@ -67,7 +74,8 @@ setup_tools() {
 }
 
 # stage - copy the package files to a temporary aports tree.
-# A kernel module package is made from the shared kmod template.
+# A kernel module package is made from the shared kmod template. Every
+# package also gets the shared files in packages/common.
 #   $1: the package name.
 stage() {
 	pkg=$1
@@ -76,13 +84,14 @@ stage() {
 	mkdir -p "$dir"
 	case "$pkg" in
 	dahdi-linux-*)
-		cp "$WORK"/packages/dahdi-linux-kmod/* "$dir"/
+		cp -R "$WORK"/packages/dahdi-linux-kmod/. "$dir"/
 		mv "$dir"/dahdi-linux-kmod.trigger "$dir"/"$pkg".trigger
 		;;
 	*)
-		cp "$WORK"/packages/"$pkg"/* "$dir"/
+		cp -R "$WORK"/packages/"$pkg"/. "$dir"/
 		;;
 	esac
+	cp "$WORK"/packages/common/* "$dir"/
 	echo "$dir"
 }
 

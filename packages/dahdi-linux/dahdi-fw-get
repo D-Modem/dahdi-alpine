@@ -1,0 +1,152 @@
+#!/bin/sh
+# dahdi-fw-get - download Digium card firmware into /lib/firmware.
+#
+# Usage: dahdi-fw-get [-l] [-r] [-d DIR] [NAME ...]
+#   -l      List the firmware names and versions, then stop.
+#   -r      Remove the named firmware (or the vpmadt032 module) instead.
+#   -d DIR  Install into DIR (default /lib/firmware).
+#   NAME    A firmware name from the list, for example te133. With no
+#           name, get all the firmware files (but not vpmadt032).
+#
+# The name vpmadt032 gets the binary object of the VPMADT032 loader
+# module, and builds the module with akms for each installed kernel.
+# This needs dahdi-linux-vpmadt032-src, and x86 or x86_64. The module
+# has a proprietary licence: the kernel shows the "P" taint flag when it
+# loads.
+#
+# The files come from Digium's server. This package does not include
+# them, because they have their own licence. Each archive must have the
+# SHA-256 sum in /usr/share/dahdi/firmware.list, or the script stops.
+set -eu
+
+LIST=${DAHDI_FW_LIST:-/usr/share/dahdi/firmware.list}
+URL=${DAHDI_FW_URL:-https://downloads.digium.com/pub/telephony/firmware/releases}
+DEST=/lib/firmware
+LOADER_SRC=/usr/share/dahdi/vpmadt032-src
+
+# usage - print the usage and stop.
+#   $1: the exit status.
+usage() {
+	sed -n 's/^# \{0,1\}//; 3,16p' "$0"
+	exit "$1"
+}
+
+# entries - print "name version sha256" for each firmware in the list.
+entries() {
+	grep -v '^[[:space:]]*#' "$LIST" | grep -v '^[[:space:]]*$'
+}
+
+# download - download one archive and check its SHA-256 sum.
+#   $1: archive name.  $2: SHA-256 sum.
+download() {
+	echo "Getting $1"
+	wget -q -O "$tmp/$1" "$URL/$1" \
+		|| { echo "dahdi-fw-get: $1: download failed" >&2; return 1; }
+	echo "$2  $tmp/$1" | sha256sum -c -s \
+		|| { echo "dahdi-fw-get: $1: wrong SHA-256 sum" >&2; return 1; }
+}
+
+# get_loader - get the VPMADT032 loader object, and build the module.
+#   $1: version.  $2: SHA-256 sum of the archive.
+get_loader() {
+	ver=$1 sum=$2
+	case "$(apk --print-arch)" in
+	x86_64 | x86) ;;
+	*) echo "dahdi-fw-get: vpmadt032: Digium supplies it for x86 and x86_64 only" >&2; return 1 ;;
+	esac
+	if [ ! -r "$LOADER_SRC"/AKMBUILD ]; then
+		echo "dahdi-fw-get: vpmadt032: install dahdi-linux-vpmadt032-src first" >&2
+		return 1
+	fi
+	archive=dahdi-fwload-vpmadt032-$ver.tar.gz
+	download "$archive" "$sum" || return 1
+
+	# The akms source: the package's files and Digium's object.
+	src=/usr/src/dahdi-vpmadt032-$ver
+	rm -rf "$src"
+	mkdir -p /usr/src \
+		&& cp -R "$LOADER_SRC" "$src" \
+		&& tar -xzf "$tmp/$archive" -C "$tmp" \
+		&& cp "$tmp"/drivers/dahdi/vpmadt032_loader/* "$src"/vpmadt032_loader/ \
+		|| return 1
+
+	echo "Building the module with akms"
+	# One akms run for each kernel: "akms install -k all" can lose its
+	# build tools after the first kernel.
+	for kdir in /lib/modules/*/kernel; do
+		kernel=${kdir%/kernel}
+		kernel=${kernel##*/}
+		akms install -k "$kernel" "$src" \
+			|| { echo "dahdi-fw-get: vpmadt032: akms failed for $kernel" >&2; return 1; }
+	done
+	echo "The VPMADT032 loader is installed. akms builds it again for new kernels."
+}
+
+# remove_one - remove one firmware, or the VPMADT032 loader module.
+#   $1: name.
+remove_one() {
+	if [ "$1" = vpmadt032 ]; then
+		if akms status -q dahdi-vpmadt032 >/dev/null 2>&1; then
+			akms uninstall -k all dahdi-vpmadt032
+			akms unbuild -k all dahdi-vpmadt032 all 2>/dev/null || :
+		fi
+		rm -rf /usr/src/dahdi-vpmadt032-*
+	else
+		rm -f "$DEST"/dahdi-fw-"$1".bin "$DEST"/.dahdi-fw-"$1"-*
+	fi
+	echo "Removed $1"
+}
+
+# get_one - download, check and install one firmware.
+#   $1: name.  $2: version.  $3: SHA-256 sum of the archive.
+get_one() {
+	name=$1 ver=$2 sum=$3
+	if [ "$name" = vpmadt032 ]; then
+		get_loader "$ver" "$sum"
+		return
+	fi
+	archive=dahdi-fw-$name-$ver.tar.gz
+	download "$archive" "$sum" || return 1
+	tar -xzf "$tmp/$archive" -C "$tmp" dahdi-fw-"$name".bin
+	install -Dm644 "$tmp"/dahdi-fw-"$name".bin "$DEST"/dahdi-fw-"$name".bin
+	# The same version marker that the upstream installer writes.
+	rm -f "$DEST"/.dahdi-fw-"$name"-*
+	: > "$DEST"/.dahdi-fw-"$name"-"$ver"
+}
+
+action=get_one
+while getopts lrd:h opt; do
+	case "$opt" in
+	l) entries | awk '{ print $1, $2 }'; exit 0 ;;
+	r) action=remove ;;
+	d) DEST=$OPTARG ;;
+	h) usage 0 ;;
+	*) usage 2 ;;
+	esac
+done
+shift $((OPTIND - 1))
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# With no names, get each firmware file in the list.
+# shellcheck disable=SC2046 # One word for each name.
+[ $# -gt 0 ] || set -- $(entries | awk '$1 != "vpmadt032" { print $1 }')
+
+status=0
+for want in "$@"; do
+	line=$(entries | awk -v n="$want" '$1 == n')
+	if [ -z "$line" ]; then
+		echo "dahdi-fw-get: $want: no such firmware (see dahdi-fw-get -l)" >&2
+		status=1
+		continue
+	fi
+	if [ "$action" = remove ]; then
+		remove_one "$want" || status=1
+	else
+		# shellcheck disable=SC2086 # The line has three words.
+		get_one $line || status=1
+	fi
+done
+[ "$status" -eq 0 ] && echo "Done. Restart DAHDI (rc-service dahdi restart) to use the change."
+exit "$status"
