@@ -240,7 +240,9 @@ for each target. The cache changes each week.
 This job runs after the builds, also if some of them failed. It
 publishes the targets that built:
 
-1. It gets the published repository from the `gh-pages` branch.
+1. It gets the published repository from the `gh-pages` branch. A run
+   with the `all` input starts from an empty repository, because it
+   builds all targets again.
 2. For each branch, `publish.sh` runs in a container of that branch. It
    copies the new packages, removes old ones, makes `APKINDEX.tar.gz`
    and signs it.

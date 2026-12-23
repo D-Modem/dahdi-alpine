@@ -214,11 +214,17 @@ jobs:
           name: state
           path: plan
       - name: Get the published repository
+        env:
+          ALL: ${{ inputs.all }}
         run: |
-          if git fetch --depth=1 origin gh-pages; then
+          # A run with "all" rebuilds every target, so it starts from an
+          # empty repository. The first run also has no gh-pages branch.
+          # site must be a worktree in both cases: a plain directory would
+          # make the commit step below commit the main checkout.
+          if [ "$ALL" != true ] && git fetch --depth=1 origin gh-pages; then
             git worktree add --detach site FETCH_HEAD
           else
-            mkdir site
+            git worktree add --orphan -b gh-pages-empty site
           fi
       - id: state
         name: Write the new state
@@ -252,7 +258,7 @@ jobs:
         run: |
           # One commit with no history: old packages do not stay in git.
           cd site
-          git checkout --orphan gh-pages-new
+          git checkout --orphan "gh-pages-${{ github.run_id }}"
           git add -A
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
