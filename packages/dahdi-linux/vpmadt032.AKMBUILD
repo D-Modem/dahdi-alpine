@@ -1,0 +1,26 @@
+# AKMBUILD for the VPMADT032 firmware loader module (refer to AKMBUILD(5)).
+#
+# dahdi-fw-get vpmadt032 copies the source to /usr/src, adds Digium's
+# binary object, and runs akms. akms then builds the module again for
+# each new kernel.
+modname=dahdi-vpmadt032
+modver=@MODVER@
+built_modules='dahdi_vpmadt032_loader.ko'
+
+build() {
+	# The DAHDI module symbols of this kernel (from dahdi-linux-<flavor>).
+	local symvers=/usr/share/dahdi/symvers/$kernel_ver
+	if [ ! -r "$symvers" ]; then
+		echo "Install the DAHDI modules for $kernel_ver first." >&2
+		return 1
+	fi
+
+	# Digium's object does not pass the objtool checks of new kernels
+	# ("unannotated intra-function call"). The kernel runs objtool on the
+	# linked module, and OBJECT_FILES_NON_STANDARD does not stop that, so
+	# replace objtool with "true" for this module only. The object makes
+	# indirect calls only to kernel functions that the loader gives it,
+	# thus it is safe with Indirect Branch Tracking.
+	make ${MAKEFLAGS:-} -C "$kernel_srcdir" M="$builddir" \
+		KBUILD_EXTRA_SYMBOLS="$symvers" objtool=true modules
+}

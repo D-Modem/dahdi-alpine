@@ -1,5 +1,6 @@
 # Build output (scripts/build.sh) and the site build (brand's tools/site.sh)
 /out/
+/vm/
 /site/
 /.site/
 /upstream.env

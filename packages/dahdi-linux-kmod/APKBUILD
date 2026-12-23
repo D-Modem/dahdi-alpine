@@ -34,7 +34,7 @@ pkgver=${_kver}_git$_snap
 pkgrel=$((_krel + _mypkgrel))
 pkgdesc="DAHDI $_dahdiver kernel modules for $_kpkg $_kpkgver"
 url="https://github.com/asterisk/dahdi-linux"
-arch="x86_64 aarch64"
+arch="x86_64 x86 aarch64"
 license="GPL-2.0-only"
 depends="$_kpkg=$_kpkgver"
 makedepends="$_kpkg-dev=$_kpkgver pahole"
@@ -95,6 +95,10 @@ package() {
 	for ko in $(find drivers/dahdi -name '*.ko'); do
 		install -Dm644 "$ko" "$moddir/${ko#drivers/dahdi/}"
 	done
+	# The module symbols, for modules that akms builds later (the
+	# VPMADT032 loader of dahdi-linux-vpmadt032-src).
+	install -Dm644 drivers/dahdi/Module.symvers "$pkgdir"/usr/share/dahdi/symvers/$_kabi
+
 	# The kernel's own modules are stripped and gzip-compressed.
 	find "$moddir" -name '*.ko' -exec strip --strip-debug {} +
 	find "$moddir" -name '*.ko' -exec gzip -9 {} +

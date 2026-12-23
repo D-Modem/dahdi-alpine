@@ -1,8 +1,9 @@
 # Contributor: D-Modem Authors
 # Maintainer: Neo-Desktop <321592+Neo-Desktop@users.noreply.github.com>
 #
-# Headers and Astribank firmware from dahdi-linux. The kernel modules
-# are in the dahdi-linux-<flavor> packages (see ../dahdi-linux-kmod).
+# Headers, Astribank firmware and the Digium firmware download tool from
+# dahdi-linux. The kernel modules are in the dahdi-linux-<flavor>
+# packages (see ../dahdi-linux-kmod).
 #
 # scripts/build.sh sets these variables from scripts/upstream.py:
 #   DAHDI_LINUX_VER     package version, for example 3.4.0_git20260304
@@ -11,15 +12,38 @@ pkgname=dahdi-linux
 pkgver=${DAHDI_LINUX_VER:?set DAHDI_LINUX_VER}
 _commit=${DAHDI_LINUX_COMMIT:?set DAHDI_LINUX_COMMIT}
 pkgrel=0
-pkgdesc="Digium Asterisk Hardware Device Interface: headers and Astribank firmware"
+pkgdesc="Digium Asterisk Hardware Device Interface: headers, Astribank firmware, firmware download tool"
 url="https://github.com/asterisk/dahdi-linux"
 arch="noarch"
 license="GPL-2.0-only AND LGPL-2.1-only"
 depends="perl"
-options="!check" # Only headers and data files. The modules are tested in dahdi-linux-kmod.
-subpackages="$pkgname-dev"
-source="$pkgname-$_commit.tar.gz::https://github.com/asterisk/dahdi-linux/archive/$_commit.tar.gz"
+subpackages="$pkgname-dev $pkgname-vpmadt032-src:_vpmadt032"
+source="$pkgname-$_commit.tar.gz::https://github.com/asterisk/dahdi-linux/archive/$_commit.tar.gz
+	dahdi-fw-get
+	firmware.list
+	vpmadt032.AKMBUILD
+	vpmadt032.Kbuild
+	"
 builddir="$srcdir/$pkgname-$_commit"
+
+build() {
+	# The headers need the generated version header.
+	DAHDIVERSION="$pkgver" build_tools/make_version_h > include/dahdi/version.h
+}
+
+check() {
+	# firmware.list must have the firmware versions of this dahdi-linux.
+	# When upstream changes a version, update firmware.list.
+	local name ver want
+	grep -v '^#' "$srcdir"/firmware.list | while read -r name ver _sum; do
+		want=$(sed -n "s/^$(echo "$name" | tr 'a-z-' 'A-Z_' | sed 's/^TE820$/WCT820/')_VERSION:=//p" \
+			drivers/dahdi/firmware/Makefile)
+		if [ "$want" != "$ver" ]; then
+			error "firmware.list: $name is $ver, but dahdi-linux wants $want"
+			return 1
+		fi
+	done
+}
 
 package() {
 	make install-include DESTDIR="$pkgdir"
@@ -27,9 +51,31 @@ package() {
 	# Astribank (xpp) firmware and card setup scripts, used by dahdi-tools.
 	make -C drivers/dahdi/xpp/firmwares install DESTDIR="$pkgdir"
 
+	# The tool that downloads the Digium card firmware (see dahdi-fw-get).
+	install -Dm755 "$srcdir"/dahdi-fw-get "$pkgdir"/usr/sbin/dahdi-fw-get
+	install -Dm644 "$srcdir"/firmware.list "$pkgdir"/usr/share/dahdi/firmware.list
+
 	install -Dm644 LICENSE LICENSE.LGPL \
 		drivers/dahdi/xpp/firmwares/LICENSE.firmware \
 		-t "$pkgdir"/usr/share/licenses/$pkgname/
+}
+
+_vpmadt032() {
+	pkgdesc="Source of the DAHDI VPMADT032 loader module, for akms and dahdi-fw-get"
+	depends="$pkgname=$pkgver-r$pkgrel akms"
+	local dest="$subpkgdir"/usr/share/dahdi/vpmadt032-src
+	local d=drivers/dahdi
+
+	cd "$builddir"
+
+	# The GPL part of the loader. dahdi-fw-get adds Digium's binary
+	# object, copies the result to /usr/src, and runs akms.
+	install -Dm644 $d/vpmadt032_loader/dahdi_vpmadt032_loader.c \
+		-t "$dest"/vpmadt032_loader/
+	install -Dm644 $d/voicebus/voicebus.h $d/voicebus/vpmadtreg.h -t "$dest"/voicebus/
+	install -Dm644 include/dahdi/*.h -t "$dest"/include/dahdi/
+	install -Dm644 "$srcdir"/vpmadt032.Kbuild "$dest"/Kbuild
+	sed "s/@MODVER@/$pkgver/" "$srcdir"/vpmadt032.AKMBUILD > "$dest"/AKMBUILD
 }
 
 dev() {

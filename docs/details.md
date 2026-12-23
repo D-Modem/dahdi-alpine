@@ -22,8 +22,9 @@ packages. For the user procedure, refer to [Install](install.md).
 
 | Package | Source | Contents |
 | --- | --- | --- |
-| `dahdi-linux` | dahdi-linux | Astribank firmware and card scripts in `/usr/share/dahdi` |
+| `dahdi-linux` | dahdi-linux | Astribank firmware and card scripts in `/usr/share/dahdi`, and `dahdi-fw-get` |
 | `dahdi-linux-dev` | dahdi-linux | Headers in `/usr/include/dahdi` |
+| `dahdi-linux-vpmadt032-src` | dahdi-linux | Source to build the VPMADT032 loader with akms (refer to "The VPMADT032 loader") |
 | `dahdi-linux-lts` | dahdi-linux | Modules for `linux-lts` in `/lib/modules/<kernel>/extra/dahdi` |
 | `dahdi-linux-virt` | dahdi-linux | Modules for `linux-virt` |
 | `dahdi-tools` | dahdi-tools | Tools, perl modules, sample configuration |
@@ -60,11 +61,66 @@ Each module package:
 The modules are stripped of debug data and compressed with gzip, the
 same as the modules of the Alpine kernels.
 
+### Digium firmware
+
+The Digium card firmware has its own licence, and the packages do not
+include it. `packages/dahdi-linux/dahdi-fw-get` downloads it on the
+user's system from downloads.digium.com. `firmware.list` gives the name,
+the version and the SHA-256 sum of each archive. The tool stops if a
+sum is not correct.
+
+The `check()` of `dahdi-linux` compares the versions in `firmware.list`
+with `drivers/dahdi/firmware/Makefile` of the upstream source. If
+upstream changes a version, the build fails. Then download the new
+archive, put its version and SHA-256 sum in `firmware.list`, and build
+again.
+
+HPEC is not used. It is a software echo canceller that needed a paid
+licence key. Digium discontinued it, and the build does not download it.
+
+### The VPMADT032 loader
+
+The VPMADT032 loader module (`dahdi_vpmadt032_loader`) links a binary
+object from Digium (`dahdi-fwload-vpmadt032`) with a small GPL source
+file. The licence of the object is "Digium Commercial", and the archive
+gives no permission to redistribute it. Thus this repository does not
+build or publish the module. The user's system builds it with akms
+(Alpine Kernel Module Support).
+
+| Part | Where |
+| --- | --- |
+| `dahdi-linux-vpmadt032-src` (noarch) | The GPL loader source, the DAHDI headers, `Kbuild` and `AKMBUILD` in `/usr/share/dahdi/vpmadt032-src`. It depends on `akms`. |
+| `dahdi-linux-<flavor>` | `Module.symvers` of the DAHDI modules in `/usr/share/dahdi/symvers/<kernel>`. The loader uses symbols from `dahdi_voicebus`. |
+| `dahdi-fw-get vpmadt032` | Downloads the object, checks its SHA-256 sum (`firmware.list`), copies the source and the object to `/usr/src/dahdi-vpmadt032-<version>`, then runs `akms install` for each kernel in `/lib/modules`. |
+
+akms builds the module in a sandbox and installs it in
+`/lib/modules/<kernel>/kernel/extra/akms`. Its kernel hook builds the
+module again when a new kernel is installed. `dahdi_voicebus` loads the
+loader with `request_module()` when a card with a VPMADT032 starts.
+
+Two problems of the binary object have solutions in the build files:
+
+- Kbuild does not copy `.o_shipped` files any more. `vpmadt032.Kbuild`
+  copies the object, and writes the `.cmd` file that modpost reads.
+- objtool rejects the object ("unannotated intra-function call"), and
+  the kernel runs objtool on the linked module. `vpmadt032.AKMBUILD`
+  sets `objtool=true` for this module only. The object makes indirect
+  calls only to the kernel functions that the loader gives it. These
+  functions have `endbr` instructions, thus Indirect Branch Tracking
+  does not stop the calls.
+
+The VM test (`scripts/test.sh boot`) builds the loader with akms for
+`linux-virt` on x86_64 and x86, and loads it with `modprobe`. akms needs
+a privileged container and a `/tmp` that is not overlayfs, thus the
+workflow starts the test container with `--privileged --tmpfs /tmp:exec`.
+The install test downloads all firmware with `dahdi-fw-get`, which also
+checks each SHA-256 sum in `firmware.list` against the Digium server.
+
 ### Patches
 
 | Patch | Why |
 | --- | --- |
-| `dahdi-linux-kmod/no-firmware-download.patch` | The `firmware-loaders` target downloads binary objects from downloads.digium.com during the build. The patch removes this step. Without the objects, the build skips the VPMADT032 and HPEC loader modules. |
+| `dahdi-linux-kmod/no-firmware-download.patch` | The `firmware-loaders` target downloads binary objects from downloads.digium.com during the build. The patch removes this step. Without the objects, the build skips the VPMADT032 and HPEC loader modules. `dahdi-fw-get` builds the VPMADT032 loader on the user's system. |
 | `dahdi-tools/musl-cdefs.patch` | `xpp/hexfile.h` uses the glibc macros `__BEGIN_DECLS` and `__END_DECLS`. musl does not define them. |
 | `dahdi-tools/musl-no-execinfo.patch` | `xpp/xtalk/debug.c` uses `backtrace()`. musl does not have it. The patch prints a message in place of the backtrace. |
 
@@ -77,7 +133,7 @@ size `SIGSTKSZ`. On musl, `SIGSTKSZ` is a fixed value. On CPUs with AMX
 stack, `sigaltstack()` fails, and the build stops with
 `sigaltstack failed: Out of memory`. The 7.x kernels show this problem.
 
-`sigaltstack-shim.c` is a small library that replaces `sigaltstack()`
+`packages/common/sigaltstack-shim.c` is a small library that replaces `sigaltstack()`
 and makes the stack large enough. The module build runs objtool through
 a wrapper that loads this library with `LD_PRELOAD`. objtool does the
 same work as before.
@@ -108,9 +164,21 @@ life, the runs stop building for it. The published packages of that
 release stay on the site. To use a fixed list, set `ALPINE_BRANCHES`,
 for example `ALPINE_BRANCHES="v3.23 edge"`.
 
-The architectures are x86_64 and aarch64. Each architecture builds on a
-GitHub runner of the same architecture, so no CPU emulation is necessary
-for the build.
+The architectures are x86_64, x86 (32-bit) and aarch64. Each
+architecture builds on a GitHub runner that runs its code natively, so
+no CPU emulation is necessary for the build. x86 uses a `linux/386`
+container on the x86_64 runner. `build.sh` and `test.sh` start again
+under `linux32` in that container, so that `uname -m` reports a 32-bit
+machine. The boot test of x86 starts the 32-bit kernel with
+`qemu-system-i386`. Alpine 3.24 and later have no QEMU package for x86.
+Then `test.sh boot` makes the VM image in `vm/` and writes `vm/pending`,
+and the workflow starts the VM with `test.sh vm` in an x86_64 container.
+
+Alpine also has kernels for armv7, armhf, ppc64le, riscv64, loongarch64
+and s390x. This repository does not build for them, because they need
+CPU emulation in CI and telephony cards are rare on them. To add one,
+add it to `ARCHES`, `RUNNERS` and `PLATFORMS` in `scripts/dahdi_ci.py`
+and to `arch` in the APKBUILD files.
 
 ## CI
 
