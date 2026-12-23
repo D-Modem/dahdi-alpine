@@ -171,6 +171,13 @@ jobs:
             --privileged --tmpfs /tmp:exec \
             -v "$RUNNER_TEMP/apk-cache:/etc/apk/cache" \
             "$IMAGE" /work/scripts/test.sh
+          # Alpine 3.24 and later have no QEMU for x86. Then start the VM
+          # in an x86_64 container of the same release.
+          if [ -e vm/pending ]; then
+            # shellcheck disable=SC2086 # $KVM_DEVICE is empty or one option.
+            docker run --rm --platform linux/amd64 -v "$PWD:/work" $KVM_DEVICE \
+              "$IMAGE" /work/scripts/test.sh vm
+          fi
       - name: Let the runner read the cache
         if: always()
         run: sudo chown -R "$(id -u)" "$RUNNER_TEMP"/apk-cache "$RUNNER_TEMP"/distfiles out || true

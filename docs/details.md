@@ -170,7 +170,9 @@ no CPU emulation is necessary for the build. x86 uses a `linux/386`
 container on the x86_64 runner. `build.sh` and `test.sh` start again
 under `linux32` in that container, so that `uname -m` reports a 32-bit
 machine. The boot test of x86 starts the 32-bit kernel with
-`qemu-system-i386`.
+`qemu-system-i386`. Alpine 3.24 and later have no QEMU package for x86.
+Then `test.sh boot` makes the VM image in `vm/` and writes `vm/pending`,
+and the workflow starts the VM with `test.sh vm` in an x86_64 container.
 
 Alpine also has kernels for armv7, armhf, ppc64le, riscv64, loongarch64
 and s390x. This repository does not build for them, because they need
