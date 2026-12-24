@@ -1,0 +1,109 @@
+{
+  "targets": {
+    "edge/aarch64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "7.3.11-r0",
+      "linux-virt": "7.3.11-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "edge/x86": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "7.3.11-r0",
+      "linux-virt": "7.3.11-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "edge/x86_64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "7.3.11-r0",
+      "linux-virt": "7.3.11-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.22/aarch64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.12.123-r0",
+      "linux-virt": "6.12.123-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.22/x86": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.12.123-r0",
+      "linux-virt": "6.12.123-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.22/x86_64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.12.123-r0",
+      "linux-virt": "6.12.123-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.23/aarch64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.18.71-r0",
+      "linux-virt": "6.18.71-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.23/x86": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.18.71-r0",
+      "linux-virt": "6.18.71-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.23/x86_64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.18.71-r0",
+      "linux-virt": "6.18.71-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.24/aarch64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.18.71-r0",
+      "linux-virt": "6.18.71-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.24/x86": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.18.71-r0",
+      "linux-virt": "6.18.71-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.24/x86_64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "6.18.71-r0",
+      "linux-virt": "6.18.71-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.25/aarch64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "7.3.11-r0",
+      "linux-virt": "7.3.11-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.25/x86": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "7.3.11-r0",
+      "linux-virt": "7.3.11-r0",
+      "packaging": "75496e60aff64f6f"
+    },
+    "v3.25/x86_64": {
+      "dahdi-linux": "276c914ea7d58bc2c19478f17835ed833e8f66d4",
+      "dahdi-tools": "a5e40d50659e91c86c4fffe0519322cd9f253b77",
+      "linux-lts": "7.3.11-r0",
+      "linux-virt": "7.3.11-r0",
+      "packaging": "75496e60aff64f6f"
+    }
+  }
+}
