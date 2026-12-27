@@ -4,8 +4,7 @@ We accept contributions: issues, fixes and new packages. Before you send
 a change, build and test it on one Alpine release. Refer to
 [Build on your computer](docs/details.md#build-on-your-computer).
 
-Write all technical documentation in ASD-STE100 Simplified Technical
-English.
+Write all technical documentation in Simplified Technical English.
 
 ## Sign-off
 
